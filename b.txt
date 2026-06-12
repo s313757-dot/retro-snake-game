@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>經典貪食蛇：五關挑戰賽</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1e1e24;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            color: #4ade80;
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.5);
+        }
+
+        #game-container {
+            display: flex;
+            gap: 20px;
+            background: #2a2a35;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+        }
+
+        #info-panel {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            width: 200px;
+        }
+
+        .stat-box {
+            background: #333344;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            border-left: 5px solid #4ade80;
+        }
+
+        .stat-box h3 {
+            margin: 0 0 5px 0;
+            font-size: 14px;
+            color: #a1a1aa;
+            text-transform: uppercase;
+        }
+
+        .stat-box p {
+            margin: 0;
+            font-size: 24px;
+            font-weight: bold;
+        }
+
+        canvas {
+            background: #111116;
+            border: 4px solid #3b82f6;
+            border-radius: 8px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+        }
+
+        #leaderboard {
+            background: #333344;
+            padding: 15px;
+            border-radius: 8px;
+            flex-grow: 1;
+        }
+
+        #leaderboard h3 {
+            margin-top: 0;
+            color: #f59e0b;
+            border-bottom: 1px solid #444;
+            padding-bottom: 5px;
+        }
+
+        ol {
+            margin: 0;
+            padding-left: 20px;
+        }
+
+        li {
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        #controls-hint {
+            margin-top: 15px;
+            color: #a1a1aa;
+            font-size: 14px;
+            text-align: center;
+        }
+
+        /* 彈出視窗樣式 */
+        #overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        .modal {
+            background: #2a2a35;
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+            border: 2px solid #4ade80;
+            max-width: 400px;
+            width: 80%;
+        }
+
+        .btn {
+            background: #4ade80;
+            color: #111116;
+            border: none;
+            padding: 10px 25px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 15px;
+        }
+
+        .btn:hover {
+            background: #22c55e;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>五關斬六將：貪食蛇挑戰賽</h1>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+        <div id="info-panel">
+            <div>
+                <div class="stat-box">
+                    <h3>目前關卡 / 目標</h3>
+                    <p><span id="lvlDisplay">1</span> / 5 (<span id="targetDisplay">3</span>顆)</p>
+                </div>
+                <div class="stat-box">
+                    <h3>目前得分</h3>
+                    <p id="scoreDisplay">0</p>
+                </div>
+                <div class="stat-box">
+                    <h3>遊玩時間</h3>
+                    <p><span id="timeDisplay">0</span> 秒</p>
+                </div>
+            </div>
+
+            <div id="leaderboard">
+                <h3>🏆 前五名排行榜</h3>
+                <ol id="leaderboardList">
+                    <li>暫無資料</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <div id="controls-hint">使用鍵盤方向鍵 (↑ ↓ ← →) 或 WASD 控制蛇的方向</div>
+
+    <div id="overlay">
+        <div class="modal" id="modalContent">
+            <h2 id="modalTitle">準備好接受挑戰了嗎？</h2>
+            <p id="modalDesc">吃滿每關指定數量的寶石即可晉級，速度會越來越快！</p>
+            <button class="btn" id="startBtn" onclick="startGame()">開始遊戲</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 遊戲地圖設定
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+
+        // 遊戲狀態變數
+        let snake = [];
+        let food = { x: 0, y: 0 };
+        let dx = gridSize;
+        let dy = 0;
+        let score = 0;
+        let currentLevel = 1;
+        let foodEatenInLevel = 0;
+        
+        let gameInterval = null;
+        let timerInterval = null;
+        let gameTime = 0;
+        let isGameOver = false;
+        let gameSpeed = 150; // 初始毫秒數 (越小越快)
+
+        // 每一關需要吃多少食物才能過關
+        function getTargetFood(level) {
+            return 1 + level * 2; // Lv1: 3, Lv2: 5, Lv3: 7, Lv4: 9, Lv5: 11
+        }
+
+        // 初始化遊戲數據
+        function resetGame() {
+            snake = [
+                { x: 5 * gridSize, y: 10 * gridSize },
+                { x: 4 * gridSize, y: 10 * gridSize },
+                { x: 3 * gridSize, y: 10 * gridSize }
+            ];
+            dx = gridSize;
+            dy = 0;
+            score = 0;
+            currentLevel = 1;
+            foodEatenInLevel = 0;
+            gameTime = 0;
+            gameSpeed = 150;
+            isGameOver = false;
+
+            updateUI();
+            generateFood();
+        }
+
+        // 開始遊戲
+        function startGame() {
+            document.getElementById('overlay').style.display = 'none';
+            resetGame();
+            gameLoop();
+            startTimer();
+        }
+
+        // 啟動計時器
+        function startTimer() {
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                gameTime++;
+                document.getElementById('timeDisplay').innerText = gameTime;
+            }, 1000);
+        }
+
+        // 遊戲主要循環
+        function gameLoop() {
+            if (isGameOver) return;
+
+            gameInterval = setTimeout(() => {
+                clearCanvas();
+                moveSnake();
+                drawFood();
+                drawSnake();
+                checkCollision();
+
+                if (!isGameOver) {
+                    gameLoop();
+                }
+            }, gameSpeed);
+        }
+
+        // 清除畫布
+        function clearCanvas() {
+            ctx.fillStyle = '#111116';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // 繪製蛇
+        function drawSnake() {
+            snake.forEach((part, index) => {
+                // 頭部用亮綠色，身體用一般綠
+                ctx.fillStyle = index === 0 ? '#4ade80' : '#22c55e';
+                ctx.strokeStyle = '#111116';
+                ctx.fillRect(part.x, part.y, gridSize - 2, gridSize - 2);
+                ctx.strokeRect(part.x, part.y, gridSize - 2, gridSize - 2);
+            });
+        }
+
+        // 移動蛇
+        function moveSnake() {
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+            snake.unshift(head);
+
+            // 檢查是否吃到食物
+            if (head.x === food.x && head.y === food.y) {
+                score += 10 * currentLevel; // 關卡越高分數越高
+                foodEatenInLevel++;
+                updateUI();
+                
+                // 檢查是否過關
+                if (foodEatenInLevel >= getTargetFood(currentLevel)) {
+                    nextLevel();
+                } else {
+                    generateFood();
+                }
+            } else {
+                snake.pop(); // 沒吃到食物就移除尾巴
+            }
+        }
+
+        // 隨機生成食物（寶石）
+        function generateFood() {
+            food.x = Math.floor(Math.random() * tileCount) * gridSize;
+            food.y = Math.floor(Math.random() * tileCount) * gridSize;
+
+            // 確保食物不會生在蛇的身上
+            snake.forEach(part => {
+                if (part.x === food.x && part.y === food.y) {
+                    generateFood();
+                }
+            });
+        }
+
+        // 繪製食物
+        function drawFood() {
+            ctx.fillStyle = '#f59e0b'; // 橘金色寶石
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#f59e0b';
+            ctx.beginPath();
+            // 畫出鑽石形狀
+            ctx.moveTo(food.x + gridSize/2, food.y);
+            ctx.lineTo(food.x + gridSize, food.y + gridSize/2);
+            ctx.lineTo(food.x + gridSize/2, food.y + gridSize);
+            ctx.lineTo(food.x, food.y + gridSize/2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0; // 重置陰影
+        }
+
+        // 檢查碰撞（死亡條件）
+        function checkCollision() {
+            const head = snake[0];
+
+            // 牆壁碰撞
+            if (head.x < 0 || head.x >= canvas.width || head.y < 0 || head.y >= canvas.height) {
+                endGame(false);
+            }
+
+            // 身體碰撞
+            for (let i = 1; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    endGame(false);
+                }
+            }
+        }
+
+        // 前往下一關
+        function nextLevel() {
+            if (currentLevel < 5) {
+                currentLevel++;
+                foodEatenInLevel = 0;
+                gameSpeed -= 25; // 每關加速
+                updateUI();
+                generateFood();
+                
+                // 暫停一下提示玩家過關
+                clearTimeout(gameInterval);
+                ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#4ade80';
+                ctx.font = '30px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`Level ${currentLevel} 開始!`, canvas.width/2, canvas.height/2);
+                
+                setTimeout(() => {
+                    gameLoop();
+                }, 1500);
+            } else {
+                // 5關全過，完美通關！
+                endGame(true);
+            }
+        }
+
+        // 結束遊戲
+        function endGame(isWin) {
+            isGameOver = true;
+            clearInterval(timerInterval);
+            clearTimeout(gameInterval);
+
+            const overlay = document.getElementById('overlay');
+            const title = document.getElementById('modalTitle');
+            const desc = document.getElementById('modalDesc');
+            const btn = document.getElementById('startBtn');
+
+            if (isWin) {
+                title.innerText = "🏆 恭喜完美通關！";
+                title.style.color = "#4ade80";
+                desc.innerText = `你成功突破了 5 個關卡！\n總得分：${score} 分\n總時間：${gameTime} 秒`;
+            } else {
+                title.innerText = "Game Over 💀";
+                title.style.color = "#ef4444";
+                desc.innerText = `你在第 ${currentLevel} 關倒下了。\n總得分：${score} 分\n總時間：${gameTime} 秒`;
+            }
+
+            btn.innerText = "再試一次";
+            overlay.style.display = 'flex';
+
+            // 處理排行榜
+            setTimeout(() => {
+                checkLeaderboard(score);
+            }, 300);
+        }
+
+        // 更新介面文字
+        function updateUI() {
+            document.getElementById('lvlDisplay').innerText = currentLevel;
+            document.getElementById('targetDisplay').innerText = getTargetFood(currentLevel);
+            document.getElementById('scoreDisplay').innerText = score;
+        }
+
+        // 鍵盤事件監聽
+        window.addEventListener('keydown', e => {
+            const headingUp = (dy === -gridSize);
+            const headingDown = (dy === gridSize);
+            const headingLeft = (dx === -gridSize);
+            const headingRight = (dx === gridSize);
+
+            switch (e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    if (!headingDown) { dx = 0; dy = -gridSize; }
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    if (!headingUp) { dx = 0; dy = gridSize; }
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    if (!headingRight) { dx = -gridSize; dy = 0; }
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    if (!headingLeft) { dx = gridSize; dy = 0; }
+                    break;
+            }
+        });
+
+        // --- 排行榜邏輯 (LocalStorage) ---
+        function getLeaderboard() {
+            const scores = localStorage.getItem('snake_leaderboard');
+            return scores ? JSON.parse(scores) : [];
+        }
+
+        function saveLeaderboard(board) {
+            localStorage.setItem('snake_leaderboard', JSON.stringify(board));
+        }
+
+        function updateLeaderboardUI() {
+            const board = getLeaderboard();
+            const listEl = document.getElementById('leaderboardList');
+            listEl.innerHTML = '';
+
+            if (board.length === 0) {
+                listEl.innerHTML = '<li>暫無資料</li>';
+                return;
+            }
+
+            board.forEach(item => {
+                const li = document.createElement('li');
+                li.innerHTML = `<strong>${item.name}</strong>: ${item.score} 分 (${item.time}秒)`;
+                listEl.appendChild(li);
+            });
+        }
+
+        function checkLeaderboard(finalScore) {
+            let board = getLeaderboard();
+            
+            // 如果排行榜不滿 5 人，或者分數超越第五名
+            if (board.length < 5 || finalScore > board[board.length - 1].score) {
+                const name = prompt("🎉 恭喜你進入前五名！請輸入你的名字：");
+                if (name) {
+                    const newEntry = {
+                        name: name.substring(0, 10), // 限制10個字
+                        score: finalScore,
+                        time: gameTime
+                    };
+                    board.push(newEntry);
+                    // 排序：先比分數（大到小），分數相同比時間（小到大）
+                    board.sort((a, b) => {
+                        if (b.score !== a.score) return b.score - a.score;
+                        return a.time - b.time;
+                    });
+                    // 只保留前五名
+                    board = board.slice(0, 5);
+                    saveLeaderboard(board);
+                    updateLeaderboardUI();
+                }
+            }
+        }
+
+        // 初始化載入排行榜
+        updateLeaderboardUI();
+    </script>
+</body>
+</html>
